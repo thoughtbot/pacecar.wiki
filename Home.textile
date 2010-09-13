@@ -1,1 +1,211 @@
-Welcome to the pacecar wiki!
+<h1 style="background: url('http://thoughtbot.widgetfinger.com/assets/11/original/icon-pacecar60.gif') no-repeat; padding-left: 65px; height: 70px; padding-top: 12px !important;">pacecar</h1>
+
+Pacecar adds named_scope methods to ActiveRecord classes via database column introspection.
+
+h2. Usage
+
+Assuming a database schema…
+
+<pre>
+class CreateSchema < ActiveRecord::Migration
+  def self.up
+    create_table :users, :force => true do |t|
+      t.boolean :admin, :default => false, :null => false
+      t.datetime :approved_at
+      t.datetime :rejected_at
+      t.string :first_name
+      t.string :last_name
+      t.text :description
+      t.timestamps
+    end
+    create_table :posts, :force => true do |t|
+      t.string :owner_type
+      t.integer :owner_id
+      t.string :publication_state
+      t.string :post_type
+      t.timestamps
+    end
+    create_table :comments, :force => true do |t|
+      t.integer :user_id
+      t.text :description
+      t.timestamps
+    end
+  end
+end
+</pre>
+
+And some basic model declarations…
+
+<pre>
+class User < ActiveRecord::Base
+  has_many :posts, :as => :owner
+  has_many :comments
+  scopes_ranking :comments
+end
+
+class Post < ActiveRecord::Base
+  PUBLICATION_STATES = %w(Draft Submitted Rejected Accepted)
+  TYPES = %w(Free Open Private Anonymous PostModern)
+  belongs_to :owner, :polymorphic => true
+  scopes_state :publication_state
+  scopes_state :post_type, :with => TYPES
+  scopes_polymorph :owner
+end
+
+class Comment < ActiveRecord::Base
+  belongs_to :user
+end
+<pre>
+
+h2. All columns
+
+Records where approved_at is not null, or where it is null…
+
+<pre>
+User.approved_at_present
+User.approved_at_missing
+</pre>
+
+Records where first_name is not null, or where it is null…
+
+<pre>
+User.first_name_present
+User.first_name_missing
+</pre>
+
+Records ordered by first_name (default to ‘asc’, can specify to override)...
+
+<pre>
+User.by_first_name
+User.by_first_name(:asc)
+User.by_first_name(:desc)
+</pre>
+
+Records where an attribute matches a search term (column LIKE “term“)...
+
+<pre>
+User.first_name_matches('John')
+</pre>
+
+Records where an attribute starts or ends with a search term…
+
+<pre>
+User.first_name_starts_with('A')
+User.first_name_ends_with('a')
+</pre>
+
+Records where any non-state text or string column matches term…
+
+<pre>
+User.search_for('test')
+</pre>
+
+Records where any of a list of columns match the term…
+
+<pre>
+User.search_for 'test', :on => [:first_name, :last_name]
+</pre>
+
+Records where all of a list of columns match the term…
+
+<pre>
+User.search_for 'test', :on => [:first_name, :last_name], :require => :all
+</pre>
+
+h2. Boolean columns
+
+Records that are all admins or non-admins…
+
+<pre>
+User.admin
+User.not_admin
+</pre>
+
+h2. Datetime columns
+
+Records approved before or after certain times…
+
+<pre>
+User.approved_at_before(5.days.ago)
+User.approved_at_after(4.weeks.ago)
+</pre>
+
+Records with approved_at in the past or future…
+
+<pre>
+User.approved_at_in_past
+User.approved_at_in_future
+</pre>
+
+Records with approved_at inside or outside of two times…
+
+<pre>
+User.approved_at_inside(10.days.ago, 1.day.ago)
+User.approved_at_outside(2.days.ago, 1.day.ago)
+</pre>
+
+Records with certain year, month or day…
+
+<pre>
+User.approved_at_in_year(2000)
+User.approved_at_in_month(01)
+User.approved_at_in_day(01)
+</pre>
+
+Records with a duration (time delta between two columns) of, over or under a certain number of days…
+
+<pre>
+User.with_duration_of(14, :approved_at, :rejected_at)
+User.with_duration_over(14, :approved_at, :rejected_at)
+User.with_duration_under(14, :approved_at, :rejected_at)
+</pre>
+
+h2. Polymorphic relationships
+
+Records which have an owner_type of User…
+
+<pre>
+Post.for_owner_type(User)
+</pre>
+
+h2. Associations
+
+Records with the most and least associated records…
+
+<pre>
+User.maximum_comments
+User.minimum_comments
+</pre>
+
+h2. State columns
+
+Records which are in a particular state, or not in a state…
+
+<pre>
+Post.publication_state_draft
+Post.post_type_not_open
+</pre>
+
+h2. Limits
+
+First x records…
+
+<pre>
+User.limited(10)
+</pre>
+
+h2. Named scopes
+
+Because these are all named_scope, you can combine them.
+
+To get all users that have a first_name set, who are admins and approved more than 2 weeks ago, ordered by their first name…
+
+<pre>
+User.first_name_present.admin.approved_at_before(2.weeks.ago).by_first_name
+</pre>
+
+To get the top 10 commenters…
+
+<pre>
+User.maximum_comments.limited(10)
+</pre>
